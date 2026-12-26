@@ -1,0 +1,20 @@
+# Allowlist: the working folder also holds decompiled game code, video and raw logs that must never be committed.
+/*
+!/.gitignore
+!/README.md
+!/plugin/
+!/tools/
+
+bin/
+obj/
+__pycache__/
+*.dll
+*.exe
+*.pdb
+*.zip
+*.log
+*.pfx
+*.pem
+*.crt
+*.key
+*.token

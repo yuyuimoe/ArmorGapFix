@@ -1,0 +1,70 @@
+diff --git a/Directory.Build.props b/Directory.Build.props
+index 7441fd7..240168b 100644
+--- a/Directory.Build.props
++++ b/Directory.Build.props
+@@ -6,7 +6,7 @@
+     <ImplicitUsings>enable</ImplicitUsings>
+     <RootNamespace>SptAiBridge</RootNamespace>
+     <Configurations>Debug;Release</Configurations>
+-    <SptServerPackageVersion>4.1.5</SptServerPackageVersion>
++    <SptServerPackageVersion>4.1.6</SptServerPackageVersion>
+     <McpPackageVersion>2.2.0</McpPackageVersion>
+     <TarkovDir Condition="'$(TarkovDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\..\'))</TarkovDir>
+     <DeploySptAiBridge Condition="'$(DeploySptAiBridge)' == ''">true</DeploySptAiBridge>
+@@ -19,7 +19,7 @@
+     <BridgeDeployDir>$(TarkovDir)SPT_Runtime\tools\SptAiBridge\</BridgeDeployDir>
+   </PropertyGroup>
+   <ItemGroup Condition="'$(MSBuildProjectName)' == 'SptAiBridge.Client'">
+-    <Reference Include="Assembly-CSharp" HintPath="$(BepInExDir)DumpedAssemblies\EscapeFromTarkov\Assembly-CSharp.dll" Private="false" />
++    <Reference Include="Assembly-CSharp" HintPath="$(ManagedDir)Assembly-CSharp.dll" Private="false" />
+     <Reference Include="BepInEx" HintPath="$(BepInExDir)core\BepInEx.dll" Private="false" />
+     <Reference Include="0Harmony" HintPath="$(BepInExDir)core\0Harmony.dll" Private="false" />
+     <Reference Include="Comfort" HintPath="$(ManagedDir)Comfort.dll" Private="false" />
+diff --git a/Server/SptAiBridge.Server/SptAiBridge.Server.csproj b/Server/SptAiBridge.Server/SptAiBridge.Server.csproj
+index 287f778..277383e 100644
+--- a/Server/SptAiBridge.Server/SptAiBridge.Server.csproj
++++ b/Server/SptAiBridge.Server/SptAiBridge.Server.csproj
+@@ -5,5 +5,6 @@
+     <PackageReference Include="SPTushonka.Server.Core" Version="$(SptServerPackageVersion)" ExcludeAssets="runtime" />
+     <PackageReference Include="SPTushonka.Server.Web" Version="$(SptServerPackageVersion)" ExcludeAssets="runtime" />
+     <PackageReference Include="SPTushonka.Reflection" Version="$(SptServerPackageVersion)" ExcludeAssets="runtime" />
++    <Reference Include="0Harmony" HintPath="$(TarkovDir)SPT_Runtime/0Harmony.dll" Private="false" />
+   </ItemGroup>
+ </Project>
+diff --git a/Server/SptAiBridge.Server/WineCertificatePatch.cs b/Server/SptAiBridge.Server/WineCertificatePatch.cs
+new file mode 100644
+index 0000000..da070b1
+--- /dev/null
++++ b/Server/SptAiBridge.Server/WineCertificatePatch.cs
+@@ -0,0 +1,31 @@
++using System.Runtime.CompilerServices;
++using System.Security.Cryptography.X509Certificates;
++using HarmonyLib;
++using SPTarkov.Server.Core.Helpers.Server;
++
++namespace SptAiBridge.Server;
++
++// LOCAL PATCH (Linux/Proton test install only). Wine's CNG cannot attach a PEM private key to a certificate
++// (CryptographicException "Success" from CertificateHelper), so load a PKCS#12 made with openssl instead.
++internal static class WineCertificatePatch
++{
++    private const string Pfx = "user/certs/server.pfx";
++
++#pragma warning disable CA2255
++    [ModuleInitializer]
++    internal static void Apply()
++    {
++        if (!File.Exists(Pfx)) return;
++        new Harmony("local.wine-certificate").Patch(
++            AccessTools.Method(typeof(CertificateHelper), nameof(CertificateHelper.LoadOrGenerateCertificate)),
++            prefix: new HarmonyMethod(typeof(WineCertificatePatch), nameof(Load)));
++        Console.WriteLine("[wine patch] server certificate will be loaded from " + Pfx);
++    }
++#pragma warning restore CA2255
++
++    private static bool Load(ref X509Certificate2 __result)
++    {
++        __result = X509CertificateLoader.LoadPkcs12FromFile(Pfx, null);
++        return false;
++    }
++}

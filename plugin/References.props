@@ -1,0 +1,15 @@
+<Project>
+  <!-- An SPT 4.1.x install (read only): the game folder that also holds BepInEx/. Set with -p:SptDir=path or TARKOV_SPT_DIR. -->
+  <PropertyGroup>
+    <SptDir Condition="'$(SptDir)' == ''">$(TARKOV_SPT_DIR)</SptDir>
+    <ManagedDir>$(SptDir)/EscapeFromTarkov_Data/Managed</ManagedDir>
+    <BepInExCoreDir>$(SptDir)/BepInEx/core</BepInExCoreDir>
+  </PropertyGroup>
+
+  <Target Name="CheckSptDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(SptDir)' == ''"
+           Text="SptDir is not set. Point it at an SPT 4.1.x game folder (the one holding BepInEx/) with -p:SptDir=path or the TARKOV_SPT_DIR environment variable." />
+    <Error Condition="!Exists('$(ManagedDir)/Assembly-CSharp.dll') Or !Exists('$(BepInExCoreDir)/BepInEx.dll')"
+           Text="SptDir '$(SptDir)' is not an SPT game folder with BepInEx: expected EscapeFromTarkov_Data/Managed/Assembly-CSharp.dll and BepInEx/core/BepInEx.dll." />
+  </Target>
+</Project>
