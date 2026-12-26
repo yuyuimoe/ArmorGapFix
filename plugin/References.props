@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
 <Project>
   <!-- An SPT 4.1.x install (read only): the game folder that also holds BepInEx/. Set with -p:SptDir=path or TARKOV_SPT_DIR. -->
   <PropertyGroup>

@@ -1,92 +1,110 @@
 # ArmorGapFix
 
-Plugin BepInEx/Harmony (cliente) para o SPT que corrige balas atravessando a armadura sem nem tocar na placa.
+**English** | [Português (Brasil)](README.pt-BR.md)
 
-## O bug
+A client BepInEx/Harmony plugin for SPT that fixes bullets going through armor without ever touching the plate.
 
-Demonstrado por **Jbobyh** no vídeo [youtube.com/watch?v=1S7XiCr7bXE](https://www.youtube.com/watch?v=1S7XiCr7bXE). Crédito a ele pela descoberta.
+## The bug
 
-Quando uma bala penetra ou fragmenta, o jogo cria um disparo "filho" cuja origem fica **2 mm à frente** do ponto de impacto. Nada dentro desse trecho é testado. Se a face de entrada de uma placa estiver ali, a placa é ignorada: o filho nasce já dentro dela, só encontra a face de saída, e saída não faz teste de armadura. O problema é esse deslocamento na penetração/fragmentação, não o ricochete.
+Shown by **Jbobyh** in this video: [youtube.com/watch?v=1S7XiCr7bXE](https://www.youtube.com/watch?v=1S7XiCr7bXE). Credit to him for the discovery.
 
-Dois casos com o braço:
+When a bullet penetrates or fragments, the game creates a "child" shot whose origin is **2 mm ahead** of the impact point. Nothing inside that stretch is tested. If the front face of a plate is there, the plate is ignored: the child is born already inside it, only meets the back face, and exit faces get no armor check. The problem is this offset on penetration/fragmentation, not ricochet.
 
-- **Saída:** a face frontal da placa fica menos de 2 mm depois da saída do braço (o braço nem precisa encostar na placa).
-- **Entrada:** o braço atravessa a placa e a face dela fica menos de 2 mm depois da entrada no braço.
+Two cases with an arm:
+
+- **Exit:** the front face of the plate is less than 2 mm past the point where the bullet leaves the arm (the arm does not even need to touch the plate).
+- **Entry:** the arm overlaps the plate, and the plate face is less than 2 mm past the point where the bullet enters the arm.
 
 ```mermaid
 flowchart LR
-    A[bala sai do braço] --> B{placa a menos de 2 mm?}
-    B -- não --> C[placa é atingida normalmente]
-    B -- "sim (jogo original)" --> D[filho nasce dentro da placa: armadura ignorada]
-    B -- "sim (com o plugin)" --> C
+    A[bullet leaves the arm] --> B{plate closer than 2 mm?}
+    B -- no --> C[plate is hit normally]
+    B -- "yes (original game)" --> D[child is born inside the plate: armor ignored]
+    B -- "yes (with the plugin)" --> C
 ```
 
-## A correção
+## The fix
 
-- **Salto por collider:** os 2 mm passam a valer só para os colliders que os disparos ancestrais atingiram ali; todo o resto é testado.
-- **Recuo de 0,25 mm:** o primeiro segmento do filho é consultado a partir de 0,25 mm antes do ponto de contato, para não perder faces coincidentes.
-- **Empate vai para a armadura:** superfícies a menos de 0,1 mm uma da outra contam como a mesma profundidade, e a placa vence.
-- **Limite no tempo de voo:** um acerto atrás da origem do filho não pode gerar tempo restante maior que o passo (nem tempo de voo negativo).
+- **Per-collider skip:** the 2 mm now applies only to the colliders that the ancestor shots hit there; everything else is tested.
+- **0.25 mm back-off:** the child's first segment is queried from 0.25 mm before the contact point, so coincident faces are not lost.
+- **Ties go to the armor:** surfaces less than 0.1 mm apart count as the same depth, and the plate wins.
+- **Time-of-flight limit:** a hit behind the child's origin cannot produce a remaining time larger than the step (nor a negative flight time).
 
-A lógica de seleção está em `plugin/Core/HitSelector.cs`; os patches, em `plugin/Plugin.cs`.
+The selection logic is in `plugin/Core/HitSelector.cs`; the patches are in `plugin/Plugin.cs`.
 
-## Compatibilidade
+## Compatibility
 
-SPT **4.1.x**, testado **somente na 4.1.6**. Não funciona na 4.0 e não é para o EFT oficial.
+SPT **4.1.x**, tested **only on 4.1.6**. It does not work on 4.0 and is not for official EFT.
 
-## Instalação
+## Installation
 
-Compile (abaixo) e copie `plugin/bin/Release/netstandard2.1/ArmorGapFix.dll` para `BepInEx/plugins/` da sua instalação do SPT.
+1. Close the game.
+2. Download `ArmorGapFix-<version>.zip` from the [releases page](https://github.com/yuyuimoe/ArmorGapFix/releases).
+3. Extract it into your SPT folder (the one that contains `BepInEx/`). The plugin ends up at `BepInEx/plugins/ArmorGapFix.dll`.
 
-## Configuração
+To uninstall, delete `BepInEx/plugins/ArmorGapFix.dll` and `BepInEx/plugins/ArmorGapFix-licenses/`.
 
-Em `BepInEx/config/moe.yuyui.armorgapfix.cfg`, ambas aplicáveis durante a raid:
+The plugin has no dependencies beyond SPT and makes no network connections.
 
-| Opção | Padrão | Efeito |
+## Configuration
+
+In `BepInEx/config/moe.yuyui.armorgapfix.cfg`; both can be changed during a raid:
+
+| Option | Default | Effect |
 |---|---|---|
-| `General/Enabled` | `true` | Liga a correção. |
-| `General/Diagnostics` | `false` | Registra cada acerto em `BepInEx/ArmorGapFix.log` e compara com o jogo sem patch. Tem custo de desempenho. |
+| `General/Enabled` | `true` | Turns the fix on. |
+| `General/Diagnostics` | `false` | Logs every hit to `BepInEx/ArmorGapFix.log` and compares it with the unpatched game. Costs performance. |
 
-## Compilar e testar
+## Testing status and limits
 
-Requer o .NET SDK (8 ou mais novo) e uma instalação do SPT 4.1.x, usada apenas para leitura das DLLs de referência.
+**Co-op:** the author reports that the plugin worked in co-op testing with a friend. This was informal play testing: no measurements were recorded, and it does not verify any particular scenario (headless, bots or specific FIKA setups).
+
+**Measured:** an A/B test (plugin off/on) on SPT 4.1.6, with M855 fired through the game's `BallisticsCalculator` at the player character's own rig, using class 6 plates (Zhuk-6a). The rays were **deliberately chosen inside the skipped range**. With no trajectory deviation after penetration, the targeted plate face was hit:
+
+| Case (40 rays each) | Off | On |
+|---|---|---|
+| Arm exit | 0/40 | 40/40 |
+| Arm entry | 0/40 | 40/40 |
+| Direct plate hit (control) | 40/40 | 40/40 |
+
+These numbers show that the gap exists and is covered. They **do not** say how often the bug happens in real raids.
+
+The measurement does not cover: bot targets, firing with the trigger, ricochet, fragments and map geometry, per-frame cost or multiplayer.
+
+## FIKA
+
+> The details below come from **static analysis only** of Fika.Core 2.4.6. Apart from the informal co-op report above, they have not been verified in game.
+
+- No patch conflicts were found.
+- The plugin must be on the machine that **computes the shot**: the shooter's (player → player and player → bot) and the host's/headless client's (bot → player and bot → bot). Install it on **all of them**, headless included.
+- A partial install causes no errors and no duplicated damage; shots from those without the plugin simply keep the bug.
+- If `client.mods.required` or `client.mods.optional` in `fika.jsonc` are not empty, add `moe.yuyui.armorgapfix`, otherwise clients are rejected. Everyone needs the **identical DLL**.
+- Interaction with NarcoNet has not been checked.
+- The impact point can be up to about 2.25 mm behind the child shot's origin; Fika does not validate this.
+
+## Building and testing
+
+Requires the .NET SDK (8 or newer) and an SPT 4.1.x install, used only to read the reference DLLs.
 
 ```sh
-export TARKOV_SPT_DIR="/caminho/para/o/SPT"   # pasta do jogo, a que contém BepInEx/
+export TARKOV_SPT_DIR="/path/to/SPT"   # game folder, the one containing BepInEx/
 dotnet build plugin/ArmorGapFix.csproj -c Release
 dotnet run --project plugin/tests -c Release
 ```
 
-`TARKOV_SPT_DIR` pode ser trocado por `-p:SptDir=...` no `dotnet build`.
+`-p:SptDir=...` can be passed to `dotnet build` instead of `TARKOV_SPT_DIR`. The DLL is written to `plugin/bin/Release/netstandard2.1/ArmorGapFix.dll`.
 
-Os testes simulam caixas de colisão fora do jogo e rodam cada caso duas vezes: a lógica original **deve falhar** em alguns, e o `HitSelector` deve falhar em **0**.
+The tests simulate collision boxes outside the game and run each case twice: the original logic **must fail** on some, and `HitSelector` must fail on **0**.
 
-## Verificação no jogo e seus limites
+## Development only
 
-Teste A/B (plugin desligado/ligado) no SPT 4.1.6, com M855 disparada pelo `BallisticsCalculator` do jogo contra o rig do próprio personagem, usando placas classe 6 (Zhuk-6a). Os raios foram **escolhidos de propósito dentro da faixa do salto**. Sem desvio de trajetória após penetração, a face mirada da placa foi atingida:
+- `plugin/harness/`: **never distribute it or install it to play.** It fires bullets at your own player and zeroes damage. Use it only on a throwaway copy of SPT. Build: `dotnet build plugin/harness/Harness.csproj -c Release`.
+- `tools/ingame/`: scripts that drive the harness through SPT AI Bridge ([SPTSlopBridge](https://github.com/CJ-SPT/SPTSlopBridge)) on Linux/Proton. Variables: `SPT_TEST_DIR` (test install); `bridge.sh` also needs `WINEPREFIX` and `PROTONPATH`. `spt-ai-bridge-local.patch` holds local adjustments applied to the SPTSlopBridge code for that environment.
 
-| Caso (40 raios cada) | Desligado | Ligado |
-|---|---|---|
-| Saída do braço | 0/40 | 40/40 |
-| Entrada no braço | 0/40 | 40/40 |
-| Placa direta (controle) | 40/40 | 40/40 |
+## License
 
-Esses números mostram que a faixa existe e é coberta. **Não** indicam a frequência do bug em partidas reais.
+Copyright (C) 2026 Yui ([yuyuimoe](https://github.com/yuyuimoe)).
 
-Não foi testado no jogo: alvo bot, disparo pelo gatilho, ricochete, fragmentos e geometria do mapa, custo por frame e multiplayer.
+ArmorGapFix is free software under the **GNU Lesser General Public License v3.0 only** (`LGPL-3.0-only`): see [COPYING.LESSER](COPYING.LESSER) and [COPYING](COPYING). It comes with no warranty.
 
-## FIKA
-
-> Baseado **só em análise estática** do Fika.Core 2.4.6. Nunca foi executado em multiplayer.
-
-- Não foram encontrados conflitos de patch.
-- O plugin precisa estar na máquina que **calcula o disparo**: a do atirador (jogador → jogador e jogador → bot) e a do host/headless (bot → jogador e bot → bot). Instale em **todos**, inclusive no headless.
-- Instalação parcial não causa erro nem dano duplicado; os disparos de quem não tem o plugin apenas continuam com o bug.
-- Se `client.mods.required` ou `client.mods.optional` no `fika.jsonc` não estiverem vazios, adicione `moe.yuyui.armorgapfix`, senão os clientes são rejeitados. Todos precisam da **DLL idêntica**.
-- A interação com o NarcoNet não foi verificada.
-- O ponto de impacto pode ficar até cerca de 2,25 mm atrás da origem do disparo filho; o Fika não valida isso.
-
-## Somente para desenvolvimento
-
-- `plugin/harness/`: **nunca distribua nem instale para jogar.** Dispara balas no próprio jogador e zera o dano. Use só em uma cópia descartável do SPT. Compilação: `dotnet build plugin/harness/Harness.csproj -c Release`.
-- `tools/ingame/`: scripts para acionar o harness pelo SPT AI Bridge em Linux/Proton. Variáveis: `SPT_TEST_DIR` (instalação de teste); `bridge.sh` também exige `WINEPREFIX` e `PROTONPATH`. O `spt-ai-bridge-local.patch` são ajustes locais aplicados ao código do SPT AI Bridge para esse ambiente.
+`tools/ingame/spt-ai-bridge-local.patch` modifies SPTSlopBridge, which is MIT-licensed (Copyright (c) 2026 cj): its context and removed lines stay under [that MIT license](https://github.com/CJ-SPT/SPTSlopBridge/blob/main/LICENSE).

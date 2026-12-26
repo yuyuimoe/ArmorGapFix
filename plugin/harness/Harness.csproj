@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Debug-only in-game test driver. Never ship it: it fires bullets at the player. -->

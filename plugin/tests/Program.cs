@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 Yui (yuyuimoe)
+
 // Simulates PhysX convex boxes and the game's "penetrate, spawn child 2 mm further" chain,
 // then runs every case through the vanilla linecast (ported from PhysicsExtensions) and through HitSelector.
 using System;

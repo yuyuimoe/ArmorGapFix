@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: LGPL-3.0-only
+# Copyright (C) 2026 Yui (yuyuimoe)
 # Starts the SPT AI Bridge process under Proton. Needs SPT_TEST_DIR, WINEPREFIX and PROTONPATH.
 . "$(dirname "$0")/wine.env"
 export WINEPREFIX="${WINEPREFIX:?set WINEPREFIX to the Wine prefix of the test install}"

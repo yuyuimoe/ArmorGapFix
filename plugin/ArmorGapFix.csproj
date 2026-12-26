@@ -1,9 +1,14 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>ArmorGapFix</AssemblyName>
     <Deterministic>true</Deterministic>
+    <!-- No PDB and mapped source paths, so no local directory ends up in the DLL. -->
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/_/plugin</PathMap>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;harness/**</DefaultItemExcludes>
   </PropertyGroup>
 

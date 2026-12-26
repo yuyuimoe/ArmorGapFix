@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 Yui (yuyuimoe)
+
 // DEV ONLY - NEVER SHIP OR INSTALL FOR PLAY. This plugin fires live bullets at the player and disables damage.
 // In-game test driver, invoked through SPT AI Bridge (runtime "type" + "invoke").
 // Target: the raid's own player rig (real colliders, plates and damage path). Bullets: the game's BallisticsCalculator.

@@ -1,3 +1,10 @@
+SPDX-License-Identifier: MIT AND LGPL-3.0-only
+
+Local changes to SPTSlopBridge (https://github.com/CJ-SPT/SPTSlopBridge), Copyright (c) 2026 cj, MIT License.
+The context and removed lines below are SPTSlopBridge code and stay under its MIT License:
+https://github.com/CJ-SPT/SPTSlopBridge/blob/main/LICENSE
+The added lines are Copyright (C) 2026 Yui (yuyuimoe), LGPL-3.0-only.
+
 diff --git a/Directory.Build.props b/Directory.Build.props
 index 7441fd7..240168b 100644
 --- a/Directory.Build.props

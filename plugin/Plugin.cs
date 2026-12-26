@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 Yui (yuyuimoe)
+
 using System;
 using System.Diagnostics;
 using ArmorGapFix.Core;
@@ -14,7 +17,7 @@ namespace ArmorGapFix
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "moe.yuyui.armorgapfix";
-        public const string Name = "ArmorGapFix";
+        public const string Name = "yuyuimoe-ArmorGapFix";
         public const string Version = "1.0.0";
 
         public static ConfigEntry<bool> EnabledEntry { get; private set; }

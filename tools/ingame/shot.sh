@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: LGPL-3.0-only
+# Copyright (C) 2026 Yui (yuyuimoe)
 # shot.sh <out.png>
 . "$(dirname "$0")/wine.env"
 TOKEN=$(cat "$T/SPT_Runtime/user/spt-ai-bridge/auth.token")

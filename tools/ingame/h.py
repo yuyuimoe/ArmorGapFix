@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-3.0-only
+# Copyright (C) 2026 Yui (yuyuimoe)
 # h.py <HarnessMethod> [json-args...]  -- invoke a harness method through the bridge
 import json, sys, time, urllib.request, os
 T=os.environ.get("SPT_TEST_DIR") or sys.exit("set SPT_TEST_DIR to the SPT test install")
