@@ -101,6 +101,10 @@ Os testes simulam caixas de colisão fora do jogo e rodam cada caso duas vezes: 
 - `plugin/harness/`: **nunca distribua nem instale para jogar.** Dispara balas no próprio jogador e zera o dano. Use só em uma cópia descartável do SPT. Compilação: `dotnet build plugin/harness/Harness.csproj -c Release`.
 - `tools/ingame/`: scripts para acionar o harness pelo SPT AI Bridge ([SPTSlopBridge](https://github.com/CJ-SPT/SPTSlopBridge)) em Linux/Proton. Variáveis: `SPT_TEST_DIR` (instalação de teste); `bridge.sh` também exige `WINEPREFIX` e `PROTONPATH`. O `spt-ai-bridge-local.patch` são ajustes locais aplicados ao código do SPTSlopBridge para esse ambiente.
 
+## Divulgação sobre IA
+
+O código e a documentação do plugin foram escritos em grande parte com o auxílio de IA.
+
 ## Licença
 
 Copyright (C) 2026 Yui ([yuyuimoe](https://github.com/yuyuimoe)).
