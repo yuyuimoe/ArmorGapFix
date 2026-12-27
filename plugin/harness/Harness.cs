@@ -3,7 +3,8 @@
 
 // DEV ONLY - NEVER SHIP OR INSTALL FOR PLAY. This plugin fires live bullets at the player and disables damage.
 // In-game test driver, invoked through SPT AI Bridge (runtime "type" + "invoke").
-// Target: the raid's own player rig (real colliders, plates and damage path). Bullets: the game's BallisticsCalculator.
+// Targets: the raid's own player rig (Run) or passive clones of the player (Clones.cs, Matrix.cs).
+// Bullets: the game's BallisticsCalculator.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,7 +24,7 @@ namespace ArmorGapHarness
 {
     [BepInPlugin("moe.yuyui.armorgapharness", "ArmorGapHarness", "1.0.0")]
     [BepInDependency(Plugin.Guid)]
-    public sealed class Harness : BaseUnityPlugin
+    public sealed partial class Harness : BaseUnityPlugin
     {
         private const string M855 = "54527a984bdc2d4e668b4567";
         private const float Mm = 0.001f;
@@ -36,6 +37,7 @@ namespace ArmorGapHarness
         private void Awake()
         {
             _log = Logger;
+            BindToggles();
             new Harmony("moe.yuyui.armorgapharness").PatchAll(typeof(Harness).Assembly);
             Logger.LogWarning("Test harness loaded. It is not part of the mod: remove it after testing.");
         }
@@ -46,6 +48,8 @@ namespace ArmorGapHarness
             {
                 GUI.Box(new Rect(10, 10, 900, 190), _overlay);
             }
+
+            DrawCloneOverlay();
         }
 
         public static string StartRaid(string map)
@@ -277,19 +281,18 @@ namespace ArmorGapHarness
             return found;
         }
 
-        /// <summary>Fires one M855 through the game's calculator and runs it to the end, all within this frame.</summary>
-        private static JObject Fire(Shooting at, bool fix, int seed, List<ArmorComponent> armors, float[] durability)
+        /// <summary>Fires one bullet through the game's calculator and runs it to the end, all within this frame.</summary>
+        private static Ammo Shoot(Shooting at, bool fix, int seed, string ammoTemplate)
         {
             Plugin.EnabledEntry.Value = fix;
             Hits.Clear();
             Applied.Clear();
             var calculator = (BallisticsCalculator)Singleton<GameWorld>.Instance.SharedBallisticsCalculator;
-            var ammo = (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate().ToString(), M855, null);
+            var ammo = (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate().ToString(), ammoTemplate, null);
             Shot shot = Shot.Create(ammo, 0, seed, at.Origin, at.Direction, ammo.InitialSpeed, ammo.InitialSpeed,
                 ammo.BulletMassGram, ammo.BulletDiameterMilimeters, ammo.Damage, ammo.PenetrationPower,
                 ammo.PenetrationChanceObstacle, 0f, 0f, 1f, 0, 0, BallisticsCalculator.DefaultHitBody, calculator.Randoms,
                 ammo.BallisticCoeficient, null, MainPlayer.HandsController.Item, seed, null);
-            int skipsBefore = Stats.ArmorSkipsPrevented, lostBefore = Stats.SkipsAllowed;
             calculator.Shoot(shot);
             for (int tick = 0; tick < 3; tick++)
             {
@@ -298,6 +301,19 @@ namespace ArmorGapHarness
 
             // Ends the flight so the next run starts with an empty calculator.
             calculator.ClearShots();
+            return ammo;
+        }
+
+        /// <summary>Applications of the targeted plate face, the hit the gap swallows.</summary>
+        private static IEnumerable<JObject> FaceApplications(Shooting at) => Applied.Where(a =>
+            a.Value<int>("collider") == at.Plate.GetInstanceID() && a.Value<bool>("forward") && a.Value<bool>("applied")
+            && Mathf.Abs(Vector3.Dot(new Vector3((float)a["x"], (float)a["y"], (float)a["z"]) - at.Origin, at.Direction) - at.Face) < 0.5f * Mm);
+
+        /// <summary>One M855 at the player, then the armor is put back.</summary>
+        private static JObject Fire(Shooting at, bool fix, int seed, List<ArmorComponent> armors, float[] durability)
+        {
+            int skipsBefore = Stats.ArmorSkipsPrevented, lostBefore = Stats.SkipsAllowed;
+            Shoot(at, fix, seed, M855);
 
             var lost = new JArray();
             for (int i = 0; i < armors.Count; i++)
@@ -317,10 +333,7 @@ namespace ArmorGapHarness
                 ["chain"] = new JArray(Hits.Select(h => h["text"])),
                 ["plateApplies"] = Applied.Count(a => a.Value<string>("plate") == at.Plate.ArmorPlateColliderType.ToString()
                     && a.Value<bool>("forward") && a.Value<bool>("applied")),
-                // The hit the gap swallows: this plate's collider, at the face the ray was aimed through.
-                ["faceApplies"] = Applied.Count(a => a.Value<int>("collider") == at.Plate.GetInstanceID() && a.Value<bool>("forward")
-                    && a.Value<bool>("applied")
-                    && Mathf.Abs(Vector3.Dot(new Vector3((float)a["x"], (float)a["y"], (float)a["z"]) - at.Origin, at.Direction) - at.Face) < 0.5f * Mm),
+                ["faceApplies"] = FaceApplications(at).Count(),
                 ["allPlateApplies"] = new JArray(Applied.Select(a => a["text"])),
                 ["durabilityLost"] = lost,
                 ["armorSkipsPrevented"] = Stats.ArmorSkipsPrevented - skipsBefore,
@@ -337,6 +350,7 @@ namespace ArmorGapHarness
                 return "not ready";
             }
 
+            float damageCoeff = player.ActiveHealthController.DamageCoeff;
             player.ActiveHealthController.SetDamageCoeff(0f);
             var armors = new List<ArmorComponent>();
             player.Inventory.GetPutOnArmorsNonAlloc(armors);
@@ -395,6 +409,7 @@ namespace ArmorGapHarness
             }
             finally
             {
+                player.ActiveHealthController.SetDamageCoeff(damageCoeff);
                 Plugin.EnabledEntry.Value = enabledBefore;
                 Plugin.DiagnosticsEntry.Value = diagnosticsBefore;
                 for (int i = 0; i < rig.Count; i++)
@@ -409,6 +424,47 @@ namespace ArmorGapHarness
             Save($"run-{(straight ? "straight" : "deviating")}-{(diagnostics ? "diagnostics" : "quiet")}", report);
             _overlay = $"ArmorGap harness (diagnostics={diagnostics} straight={straight})\n" + string.Join("\n", summary);
             return string.Join(" | ", summary);
+        }
+
+        /// <summary>The ballistic settings of every body and plate collider of the player, and the armor covering each.</summary>
+        public static string DumpPenetration()
+        {
+            Player player = MainPlayer;
+            var armors = new List<ArmorComponent>();
+            player.Inventory.GetPutOnArmorsNonAlloc(armors);
+            var rows = new JArray();
+            foreach (BodyPartCollider part in player.GetComponentsInChildren<BodyPartCollider>(true))
+            {
+                var plate = part as ArmorPlateCollider;
+                rows.Add(new JObject
+                {
+                    ["name"] = Label(part),
+                    ["gameObject"] = part.name,
+                    ["bodyPart"] = part.BodyPartType.ToString(),
+                    ["colliderType"] = part.BodyPartColliderType.ToString(),
+                    ["shape"] = part.GetComponent<Collider>()?.GetType().Name,
+                    ["active"] = part.gameObject.activeInHierarchy && part.GetComponent<Collider>()?.enabled == true,
+                    ["material"] = part.TypeOfMaterial.ToString(),
+                    ["penetrationLevel"] = part.PenetrationLevel,
+                    ["penetrationChance"] = part.PenetrationChance,
+                    ["penetrationDamageMod"] = part.penetrationDamageMod,
+                    ["ricochetChance"] = part.RicochetChance,
+                    ["fragmentationChance"] = part.FragmentationChance,
+                    ["trajectoryDeviationChance"] = part.TrajectoryDeviationChance,
+                    ["trajectoryDeviation"] = part.TrajectoryDeviation,
+                    ["armor"] = new JArray(armors.Where(x => x.ShotMatches(part.BodyPartColliderType,
+                            plate == null ? (EArmorPlateCollider)0 : plate.ArmorPlateColliderType))
+                        .Select(x => $"{x.Item.TemplateId} class {x.ArmorClass} durability {x.Repairable.Durability:F1}/{x.Repairable.TemplateDurability}"))
+                });
+            }
+
+            var report = new JObject
+            {
+                ["damageDegradationCoefficient"] = Singleton<GlobalConfiguration>.Instance.Ballistic.GlobalDamageDegradationCoefficient,
+                ["colliders"] = rows
+            };
+            Save("penetration", report);
+            return $"{rows.Count} colliders";
         }
 
         private static string Save(string name, JObject report)
@@ -433,7 +489,14 @@ namespace ArmorGapHarness
 
                 Collider collider = __instance.HitCollider;
                 string label = __instance.HittedBallisticCollider is BodyPartCollider part ? Label(part) : collider.name;
-                Hits.Add(new JObject { ["text"] = $"g{generation} {label}{(__instance.IsForwardHit ? "+" : "-")} {__instance.HitPoint.ToString("F5")}" });
+                bool arm = __instance.HittedBallisticCollider is BodyPartCollider limb && !(limb is ArmorPlateCollider)
+                    && (limb.BodyPartType == EBodyPart.LeftArm || limb.BodyPartType == EBodyPart.RightArm);
+                Hits.Add(new JObject
+                {
+                    ["text"] = $"g{generation} {label}{(__instance.IsForwardHit ? "+" : "-")} {__instance.HitPoint.ToString("F5")}",
+                    ["generation"] = generation,
+                    ["arm"] = arm
+                });
             }
         }
 
@@ -450,6 +513,7 @@ namespace ArmorGapHarness
                     ["x"] = damageInfo.HitPoint.x, ["y"] = damageInfo.HitPoint.y, ["z"] = damageInfo.HitPoint.z,
                     ["forward"] = damageInfo.IsForwardHit,
                     ["applied"] = __result != null,
+                    ["blocked"] = damageInfo.BlockedBy.HasValue || damageInfo.DeflectedBy.HasValue,
                     ["text"] = $"{__instance.ArmorPlateColliderType}{(damageInfo.IsForwardHit ? "+" : "-")}{(__result != null ? " applied" : "")}"
                 });
             }

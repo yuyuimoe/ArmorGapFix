@@ -98,8 +98,9 @@ The tests simulate collision boxes outside the game and run each case twice: the
 
 ## Development only
 
-- `plugin/harness/`: **never distribute it or install it to play.** It fires bullets at your own player and zeroes damage. Use it only on a throwaway copy of SPT. Build: `dotnet build plugin/harness/Harness.csproj -c Release`.
-- `tools/ingame/`: scripts that drive the harness through SPT AI Bridge ([SPTSlopBridge](https://github.com/CJ-SPT/SPTSlopBridge)) on Linux/Proton. Variables: `SPT_TEST_DIR` (test install); `bridge.sh` also needs `WINEPREFIX` and `PROTONPATH`. `spt-ai-bridge-local.patch` holds local adjustments applied to the SPTSlopBridge code for that environment.
+- `plugin/harness/`: **never distribute it or install it to play.** It fires bullets at your own player, blocks death and overwrites your health and armor durability. Use it only on a throwaway copy of SPT. Build: `dotnet build plugin/harness/Harness.csproj -c Release`.
+  It can also spawn passive clones of the player to shoot with your own weapons, in a raid: `F6` spawn, `F7` despawn, `F8` reset, `F9` player immortal, `F10` clones immortal (both on by default), `F11` fix on/off, `F5` overlay. The health and gear durability of the last clone hit are copied onto your character, so the `Tab` screen shows that clone; despawn before leaving the raid.
+- `tools/ingame/`: scripts that drive the harness through SPT AI Bridge ([SPTSlopBridge](https://github.com/CJ-SPT/SPTSlopBridge)) on Linux/Proton. `launch.sh` starts the bridge, server and client of the test install. Variables: `SPT_TEST_DIR` (test install); `launch.sh` and `bridge.sh` also need `WINEPREFIX` and `PROTONPATH`. `spt-ai-bridge-local.patch` holds local adjustments applied to the SPTSlopBridge code for that environment.
 
 ## AI disclosure
 
