@@ -92,12 +92,12 @@ Bot targets, firing with the trigger, ricochet, fragments and map geometry, fram
 
 ## FIKA
 
-> The details below are about **SPT 4.1** and come from **static analysis only** of Fika.Core 2.4.6. Apart from the informal co-op report above, they have not been verified in game. **Nothing about FIKA was checked for SPT 5.0.**
+> Everything here comes from **static analysis only**: Fika 3.0.0 with Fika Headless 2.0.0 for SPT 5.0, and Fika.Core 2.4.6 for SPT 4.1 (headless not analyzed there). Apart from the informal co-op report above, which was on SPT 4.1, nothing was verified in game. **2.0.0 has not been tested with FIKA.**
 
-- No patch conflicts were found.
+- No patch conflicts were found. Fika Headless 2.0.0 patches a different `Shot.CheckCollision` overload, which calls the patched one.
 - The plugin must be on the machine that **computes the shot**: the shooter's (player → player and player → bot) and the host's/headless client's (bot → player and bot → bot). Install it on **all of them**, headless included.
-- A partial install causes no errors and no duplicated damage; shots from those without the plugin simply keep the bug.
-- If `client.mods.required` or `client.mods.optional` in `fika.jsonc` are not empty, add `moe.yuyui.armorgapfix`, otherwise clients are rejected. Everyone needs the **identical DLL**.
+- A partial install should cause no errors and no duplicated damage; shots computed without the plugin simply keep the bug.
+- If `client.mods.required` or `client.mods.optional` in `fika.jsonc` are not empty, add `moe.yuyui.armorgapfix`, otherwise clients are rejected. Everyone needs the **identical DLL**; after updating it, restart the server.
 - Interaction with NarcoNet has not been checked.
 - The impact point can be up to about 2.25 mm behind the child shot's origin; Fika does not validate this.
 

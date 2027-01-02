@@ -92,12 +92,12 @@ Alvo bot, disparo pelo gatilho, ricochete, fragmentos e geometria do mapa, tempo
 
 ## FIKA
 
-> Os detalhes abaixo são sobre o **SPT 4.1** e vêm **só de análise estática** do Fika.Core 2.4.6. Fora o relato informal de cooperativo acima, não foram verificados no jogo. **Nada sobre FIKA foi verificado no SPT 5.0.**
+> Tudo aqui vem **só de análise estática**: Fika 3.0.0 com Fika Headless 2.0.0 no SPT 5.0, e Fika.Core 2.4.6 no SPT 4.1 (headless não analisado nesse). Fora o relato informal de cooperativo acima, que foi no SPT 4.1, nada foi verificado no jogo. **A 2.0.0 não foi testada com FIKA.**
 
-- Não foram encontrados conflitos de patch.
+- Nenhum conflito de patch foi encontrado. O Fika Headless 2.0.0 modifica outra sobrecarga de `Shot.CheckCollision`, que chama a que o plugin modifica.
 - O plugin precisa estar na máquina que **calcula o disparo**: a do atirador (jogador → jogador e jogador → bot) e a do host/headless (bot → jogador e bot → bot). Instale em **todas**, inclusive no headless.
-- Instalação parcial não causa erro nem dano duplicado; os disparos de quem não tem o plugin apenas continuam com o bug.
-- Se `client.mods.required` ou `client.mods.optional` no `fika.jsonc` não estiverem vazios, adicione `moe.yuyui.armorgapfix`, senão os clientes são rejeitados. Todos precisam da **DLL idêntica**.
+- Instalação parcial não deve causar erro nem dano duplicado; os disparos calculados sem o plugin só continuam com o bug.
+- Se `client.mods.required` ou `client.mods.optional` no `fika.jsonc` não estiverem vazios, adicione `moe.yuyui.armorgapfix`, senão os clientes são recusados. Todos precisam da **mesma DLL**; depois de atualizá-la, reinicie o servidor.
 - A interação com o NarcoNet não foi verificada.
 - O ponto de impacto pode ficar até cerca de 2,25 mm atrás da origem do disparo filho; o Fika não valida isso.
 
