@@ -4,9 +4,17 @@
 using System;
 using System.Globalization;
 using System.IO;
+using ArmorGapFix.Core;
 using BepInEx;
 using EFT.Ballistics;
 using UnityEngine;
+using UVector3 = UnityEngine.Vector3;
+using Vector3 = System.Numerics.Vector3;
+#if IL2CPP
+using RayFilter = Il2CppSystem.Func<UnityEngine.RaycastHit, bool>;
+#else
+using RayFilter = System.Func<UnityEngine.RaycastHit, bool>;
+#endif
 
 namespace ArmorGapFix
 {
@@ -70,11 +78,11 @@ namespace ArmorGapFix
             {
                 _file = new StreamWriter(FilePath, true) { AutoFlush = true };
                 Write($"--- diagnostics on, {Plugin.Name} {Plugin.Version}");
-                Plugin.Log.LogInfo($"Writing hit diagnostics to {FilePath}");
+                Plugin.LogSource.LogInfo($"Writing hit diagnostics to {FilePath}");
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError($"Cannot open {FilePath}: {e}");
+                Plugin.LogSource.LogError($"Cannot open {FilePath}: {e}");
             }
         }
 
@@ -95,14 +103,14 @@ namespace ArmorGapFix
             // A broken query would otherwise write one trace per bullet segment.
             if (++Stats.Errors <= MaxLoggedErrors)
             {
-                Plugin.Log.LogError($"Segment query failed, using the game's own ({Stats.Errors}/{MaxLoggedErrors} logged): {e}");
+                Plugin.LogSource.LogError($"Segment query failed, using the game's own ({Stats.Errors}/{MaxLoggedErrors} logged): {e}");
                 Write("ERROR " + e);
             }
         }
 
         /// <summary>Runs the game's query and the fix, logs the hit and applies the fix if enabled.</summary>
-        internal static bool Query(Shot shot, Vector3 from, Vector3 to, LayerMask forwardMask, LayerMask backwardMask,
-            Func<RaycastHit, bool> isIgnored, ref bool result)
+        internal static bool Query(Shot shot, UVector3 from, UVector3 to, LayerMask forwardMask, LayerMask backwardMask,
+            RayFilter isIgnored, ref bool result)
         {
             Stats.Segments++;
             bool vanillaFound = PhysicsExtensions.LinecastInBothSides(from, to, out RaycastHit vanilla,
@@ -113,16 +121,17 @@ namespace ArmorGapFix
             bool active = Plugin.Active;
             if (vanillaFound || fixedFound)
             {
-                Vector3 direction = (to - from).normalized;
+                Vector3 start = Platform.Num(from), end = Platform.Num(to);
+                Vector3 direction = HitSelector.Normalize(end - start);
                 bool diverged = vanillaFound != fixedFound
-                    || (vanillaFound && (vanilla.collider != hit.collider || vanillaForward != forward));
+                    || (vanillaFound && (Platform.ColliderId(vanilla) != Platform.ColliderId(hit) || vanillaForward != forward));
                 bool skipped = diverged && fixedFound && forward
-                    && (!vanillaFound || Vector3.Dot(hit.point - vanilla.point, direction) <= HitSelectorTolerance);
+                    && (!vanillaFound || Vector3.Dot(Platform.Point(hit) - Platform.Point(vanilla), direction) <= HitSelector.TieTolerance);
 
                 bool appliedFound = active ? fixedFound : vanillaFound;
                 RaycastHit applied = active ? hit : vanilla;
                 bool appliedForward = active ? forward : vanillaForward;
-                bool armorEntry = appliedFound && appliedForward && IsArmor(applied);
+                bool armorEntry = appliedFound && appliedForward && Platform.IsArmor(applied);
 
                 if (appliedFound) Stats.Hits++;
                 if (armorEntry) Stats.ArmorEntryHits++;
@@ -138,16 +147,16 @@ namespace ArmorGapFix
                 }
 
                 string shotId = Describe(shot);
-                Write($"HIT {shotId} fix={(active ? "on" : "off")} from={Format(from)} to={Format(to)} " +
-                      $"applied=[{Format(appliedFound, applied, appliedForward, from)}]" +
-                      (diverged ? $" other=[{Format(active ? vanillaFound : fixedFound, active ? vanilla : hit, active ? vanillaForward : forward, from)}]" : ""));
+                Write($"HIT {shotId} fix={(active ? "on" : "off")} from={Format(start)} to={Format(end)} " +
+                      $"applied=[{Format(appliedFound, applied, appliedForward, start)}]" +
+                      (diverged ? $" other=[{Format(active ? vanillaFound : fixedFound, active ? vanilla : hit, active ? vanillaForward : forward, start)}]" : ""));
 
                 if (skipped)
                 {
                     string message = $"{(active ? "SKIP PREVENTED" : "SKIP ALLOWED (fix disabled)")} {shotId}: fix " +
-                                     $"[{Format(true, hit, true, from)}], game [{Format(vanillaFound, vanilla, vanillaForward, from)}]";
+                                     $"[{Format(true, hit, true, start)}], game [{Format(vanillaFound, vanilla, vanillaForward, start)}]";
                     Write(message);
-                    Plugin.Log.LogInfo(message);
+                    Plugin.LogSource.LogInfo(message);
                 }
             }
 
@@ -162,10 +171,6 @@ namespace ArmorGapFix
             return false;
         }
 
-        private const float HitSelectorTolerance = Core.HitSelector.TieTolerance;
-
-        private static bool IsArmor(in RaycastHit hit) => UnityScene.BallisticOf(hit.collider) is ArmorPlateCollider;
-
         private static string Describe(Shot shot)
         {
             int generation = 0;
@@ -179,7 +184,7 @@ namespace ArmorGapFix
         }
 
         private static string Format(Vector3 v) =>
-            string.Format(CultureInfo.InvariantCulture, "({0:F5},{1:F5},{2:F5})", v.x, v.y, v.z);
+            string.Format(CultureInfo.InvariantCulture, "({0:F5},{1:F5},{2:F5})", v.X, v.Y, v.Z);
 
         private static string Format(bool found, in RaycastHit hit, bool forward, Vector3 from)
         {
@@ -188,17 +193,16 @@ namespace ArmorGapFix
                 return "miss";
             }
 
-            BaseBallistic ballistic = UnityScene.BallisticOf(hit.collider);
-            string part = ballistic is BodyPartCollider body
-                ? $" part={body.BodyPartType}/{body.BodyPartColliderType}"
+            BaseBallistic ballistic = Platform.BallisticOf(hit);
+            BodyPartCollider body = Platform.As<BodyPartCollider>(ballistic);
+            ArmorPlateCollider plate = Platform.As<ArmorPlateCollider>(ballistic);
+            string part = plate != null ? $" plate={plate.ArmorPlateColliderType}"
+                : body != null ? $" part={body.BodyPartType}/{body.BodyPartColliderType}"
                 : "";
-            if (ballistic is ArmorPlateCollider plate)
-            {
-                part += $" plate={plate.ArmorPlateColliderType}";
-            }
 
-            return $"{(forward ? "ENTRY" : "EXIT")} {hit.collider.name} {ballistic?.GetType().Name ?? "none"}{part} " +
-                   $"point={Format(hit.point)} dist={((hit.point - from).magnitude * 1000f).ToString("F2", CultureInfo.InvariantCulture)}mm";
+            Vector3 point = Platform.Point(hit);
+            return $"{(forward ? "ENTRY" : "EXIT")} {hit.collider.name} {Platform.TypeName(ballistic) ?? "none"}{part} " +
+                   $"point={Format(point)} dist={((point - from).Length() * 1000f).ToString("F2", CultureInfo.InvariantCulture)}mm";
         }
     }
 }

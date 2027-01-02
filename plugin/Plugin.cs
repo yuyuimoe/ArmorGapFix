@@ -10,15 +10,29 @@ using BepInEx.Logging;
 using EFT.Ballistics;
 using HarmonyLib;
 using UnityEngine;
+using UVector3 = UnityEngine.Vector3;
+using Vector3 = System.Numerics.Vector3;
+#if IL2CPP
+using BepInEx.Unity.IL2CPP;
+using RayFilter = Il2CppSystem.Func<UnityEngine.RaycastHit, bool>;
+using HitBuffer = Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<UnityEngine.RaycastHit>;
+#else
+using RayFilter = System.Func<UnityEngine.RaycastHit, bool>;
+using HitBuffer = UnityEngine.RaycastHit[];
+#endif
 
 namespace ArmorGapFix
 {
     [BepInPlugin(Guid, Name, Version)]
+#if IL2CPP
+    public sealed class Plugin : BasePlugin
+#else
     public sealed class Plugin : BaseUnityPlugin
+#endif
     {
         public const string Guid = "moe.yuyui.armorgapfix";
         public const string Name = "yuyuimoe-ArmorGapFix";
-        public const string Version = "1.0.0";
+        public const string Version = "2.0.0";
 
         public static ConfigEntry<bool> EnabledEntry { get; private set; }
         public static ConfigEntry<bool> DiagnosticsEntry { get; private set; }
@@ -26,7 +40,7 @@ namespace ArmorGapFix
         /// <summary>True once both Harmony patches are in place.</summary>
         public static bool Patched { get; private set; }
 
-        internal static ManualLogSource Log { get; private set; }
+        internal static ManualLogSource LogSource { get; private set; }
 
         // Plain copies of the config values: the patches read them on every bullet segment.
         internal static bool Active;
@@ -34,9 +48,15 @@ namespace ArmorGapFix
 
         private Harmony _harmony;
 
+#if IL2CPP
+        public override void Load()
+        {
+            LogSource = Log;
+#else
         private void Awake()
         {
-            Log = Logger;
+            LogSource = Logger;
+#endif
             EnabledEntry = Config.Bind("General", "Enabled", true,
                 "Apply the armor gap fix. Takes effect on the next bullet segment, so it can be toggled in raid.");
             DiagnosticsEntry = Config.Bind("General", "Diagnostics", false,
@@ -44,8 +64,12 @@ namespace ArmorGapFix
             EnabledEntry.SettingChanged += (_, __) => ApplySettings();
             DiagnosticsEntry.SettingChanged += (_, __) => ApplySettings();
 
-            Log.LogInfo($"{Name} {Version} starting: game {FileVersionInfo.GetVersionInfo(BepInEx.Paths.ExecutablePath).FileVersion}, Unity {Application.unityVersion}, " +
-                        $"Assembly-CSharp {typeof(Shot).Module.ModuleVersionId}");
+            string build = $"game {FileVersionInfo.GetVersionInfo(BepInEx.Paths.ExecutablePath).FileVersion}, Unity {Application.unityVersion}";
+#if !IL2CPP
+            // The IL2CPP Assembly-CSharp is generated on the user's machine, so its id says nothing there.
+            build += $", Assembly-CSharp {typeof(Shot).Module.ModuleVersionId}";
+#endif
+            LogSource.LogInfo($"{Name} {Version} starting: {build}");
 
             _harmony = new Harmony(Guid);
             try
@@ -58,7 +82,7 @@ namespace ArmorGapFix
             {
                 // One patch without the other is not a working fix.
                 _harmony.UnpatchSelf();
-                Log.LogError($"Patching failed, the game runs unmodified: {e}");
+                LogSource.LogError($"Patching failed, the game runs unmodified: {e}");
             }
 
             ApplySettings();
@@ -68,7 +92,7 @@ namespace ArmorGapFix
         {
             foreach (var method in _harmony.CreateClassProcessor(type).Patch())
             {
-                Log.LogInfo($"{type.Name} applied ({method.Name})");
+                LogSource.LogInfo($"{type.Name} applied ({method.Name})");
             }
         }
 
@@ -76,7 +100,7 @@ namespace ArmorGapFix
         {
             Active = EnabledEntry.Value;
             Verbose = DiagnosticsEntry.Value;
-            Log.LogInfo($"Enabled={Active} Diagnostics={Verbose} Patched={Patched}");
+            LogSource.LogInfo($"Enabled={Active} Diagnostics={Verbose} Patched={Patched}");
             if (Verbose)
             {
                 Diagnostics.Open();
@@ -87,7 +111,16 @@ namespace ArmorGapFix
             }
         }
 
+#if IL2CPP
+        public override bool Unload()
+        {
+            Diagnostics.Close();
+            _harmony.UnpatchSelf();
+            return true;
+        }
+#else
         private void OnDestroy() => Diagnostics.Close();
+#endif
     }
 
     /// <summary>Shot.HandleCollision turns the hit point into the time handed to child shots.</summary>
@@ -97,21 +130,31 @@ namespace ArmorGapFix
         [HarmonyPostfix]
         private static void Postfix(Shot __instance, float deltaTime)
         {
-            if (Plugin.Active)
+            if (!Plugin.Active)
             {
-                HitSelector.ClampTimeOfFlight(deltaTime, ref __instance.TimeLeftSinceFrameStart, ref __instance.TimeSinceShot);
+                return;
+            }
+
+            // Fields on Mono, properties on IL2CPP.
+            float timeLeft = __instance.TimeLeftSinceFrameStart;
+            if (timeLeft > deltaTime)
+            {
+                float timeSinceShot = __instance.TimeSinceShot;
+                HitSelector.ClampTimeOfFlight(deltaTime, ref timeLeft, ref timeSinceShot);
+                __instance.TimeLeftSinceFrameStart = timeLeft;
+                __instance.TimeSinceShot = timeSinceShot;
             }
         }
     }
 
     /// <summary>The five argument Shot.CheckCollision is the single segment query of every bullet, fragment and ricochet.</summary>
-    [HarmonyPatch(typeof(Shot), nameof(Shot.CheckCollision), typeof(Vector3), typeof(Vector3), typeof(LayerMask),
-        typeof(LayerMask), typeof(Func<RaycastHit, bool>))]
+    [HarmonyPatch(typeof(Shot), nameof(Shot.CheckCollision), typeof(UVector3), typeof(UVector3), typeof(LayerMask),
+        typeof(LayerMask), typeof(RayFilter))]
     internal static class BulletLinecastPatch
     {
         [HarmonyPrefix]
-        private static bool Prefix(Shot __instance, Vector3 prevPosition, Vector3 nextPosition,
-            LayerMask forwardLayerMask, LayerMask backwardLayerMask, Func<RaycastHit, bool> isHitIgnoredTest,
+        private static bool Prefix(Shot __instance, UVector3 prevPosition, UVector3 nextPosition,
+            LayerMask forwardLayerMask, LayerMask backwardLayerMask, RayFilter isHitIgnoredTest,
             ref bool __result)
         {
             if (!Plugin.Active && !Plugin.Verbose)
@@ -128,7 +171,9 @@ namespace ArmorGapFix
                 }
 
                 __result = Select(__instance, prevPosition, nextPosition, forwardLayerMask, backwardLayerMask,
-                    isHitIgnoredTest, out __instance._hit, out __instance.IsForwardHit);
+                    isHitIgnoredTest, out RaycastHit hit, out bool isForwardHit);
+                __instance._hit = hit;
+                __instance.IsForwardHit = isForwardHit;
                 return false;
             }
             catch (Exception e)
@@ -139,12 +184,14 @@ namespace ArmorGapFix
             }
         }
 
-        internal static bool Select(Shot shot, Vector3 from, Vector3 to, LayerMask forwardMask, LayerMask backwardMask,
-            Func<RaycastHit, bool> isIgnored, out RaycastHit hit, out bool isForwardHit)
+        internal static bool Select(Shot shot, UVector3 from, UVector3 to, LayerMask forwardMask, LayerMask backwardMask,
+            RayFilter isIgnored, out RaycastHit hit, out bool isForwardHit)
         {
-            var scene = new UnityScene(shot, from, forwardMask, backwardMask, isIgnored);
-            return HitSelector.LinecastInBothSides(ref scene, from, to, forwardMask != 0, backwardMask != 0,
-                Shot._hits, out hit, out isForwardHit);
+            Vector3 start = Platform.Num(from);
+            int forward = Platform.Mask(forwardMask), backward = Platform.Mask(backwardMask);
+            var scene = new UnityScene(shot, start, forward, backward, isIgnored);
+            return HitSelector.LinecastInBothSides(ref scene, start, Platform.Num(to), forward != 0, backward != 0,
+                out hit, out isForwardHit);
         }
     }
 
@@ -152,53 +199,43 @@ namespace ArmorGapFix
     {
         private readonly int _forwardMask;
         private readonly int _backwardMask;
-        private readonly Func<RaycastHit, bool> _isIgnored;
+        private readonly RayFilter _isIgnored;
         private readonly Shot _parent;
+        private readonly HitBuffer _buffer;
 
-        public UnityScene(Shot shot, Vector3 segmentStart, int forwardMask, int backwardMask,
-            Func<RaycastHit, bool> isIgnored)
+        public UnityScene(Shot shot, Vector3 segmentStart, int forwardMask, int backwardMask, RayFilter isIgnored)
         {
             _forwardMask = forwardMask;
             _backwardMask = backwardMask;
             _isIgnored = isIgnored;
+            _buffer = Shot._hits;
             // Only the segment leaving the child's start position can overlap the surfaces that spawned it.
-            _parent = HitSelector.IsAtStart(segmentStart, shot.StartPosition) ? shot.Parent : null;
+            _parent = HitSelector.IsAtStart(segmentStart, Platform.Num(shot.StartPosition)) ? shot.Parent : null;
         }
 
-        public int CastAll(Vector3 from, Vector3 to, bool forwardPass, RaycastHit[] buffer)
+        public int CastAll(Vector3 from, Vector3 to, bool forwardPass)
         {
             Vector3 delta = to - from;
-            return Physics.RaycastNonAlloc(new Ray(from, delta), buffer, delta.magnitude,
+            return Physics.RaycastNonAlloc(Platform.MakeRay(from, delta), _buffer, delta.Length(),
                 forwardPass ? _forwardMask : _backwardMask);
         }
+
+        public RaycastHit Hit(int index) => _buffer[index];
 
         public bool CastOne(in RaycastHit of, Vector3 from, Vector3 to, out RaycastHit hit)
         {
             Vector3 delta = to - from;
-            return of.collider.Raycast(new Ray(from, delta), out hit, delta.magnitude);
+            return of.collider.Raycast(Platform.MakeRay(from, delta), out hit, delta.Length());
         }
 
-        public Vector3 Point(in RaycastHit hit) => hit.point;
-        public float Distance(in RaycastHit hit) => hit.distance;
-        public object ColliderOf(in RaycastHit hit) => hit.collider;
-        public bool IsIgnored(in RaycastHit hit) => _isIgnored != null && _isIgnored(hit);
-        public bool IsMesh(in RaycastHit hit) => hit.collider is MeshCollider;
+        public Vector3 Point(in RaycastHit hit) => Platform.Point(hit);
+        public float Distance(in RaycastHit hit) => Platform.Distance(hit);
+        public ulong ColliderOf(in RaycastHit hit) => Platform.ColliderId(hit);
+        public bool IsIgnored(in RaycastHit hit) => Platform.IsIgnored(_isIgnored, hit);
+        public bool IsMesh(in RaycastHit hit) => Platform.IsMesh(hit);
+        public bool IsArmor(in RaycastHit hit) => Platform.IsArmor(hit);
 
-        public bool IsArmor(in RaycastHit hit) => BallisticOf(hit.collider) is ArmorPlateCollider;
-
-        /// <summary>Same component lookup as Shot.TryGetBallisticCollider: the collider, else its parent.</summary>
-        internal static BaseBallistic BallisticOf(Collider collider)
-        {
-            Transform transform = collider.transform;
-            if (!transform.TryGetComponent(out BaseBallistic ballistic) && transform.parent != null)
-            {
-                transform.parent.TryGetComponent(out ballistic);
-            }
-
-            return ballistic;
-        }
-
-        public bool TryGetSpentSurface(int generation, out Vector3 point, out object collider)
+        public bool TryGetSpentSurface(int generation, out Vector3 point, out ulong collider)
         {
             Shot ancestor = _parent;
             while (ancestor != null && generation-- > 0)
@@ -209,12 +246,14 @@ namespace ArmorGapFix
             if (ancestor == null)
             {
                 point = default;
-                collider = null;
+                collider = 0;
                 return false;
             }
 
-            point = ancestor.HitPoint;
-            collider = ancestor.HitCollider;
+            // The game's HitPoint and HitCollider read this hit.
+            RaycastHit hit = ancestor._hit;
+            point = Platform.Point(hit);
+            collider = Platform.ColliderId(hit);
             return true;
         }
     }

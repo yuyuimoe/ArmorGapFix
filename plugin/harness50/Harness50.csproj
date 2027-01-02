@@ -1,0 +1,29 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Debug-only in-game test driver for SPT 5.0. Never ship it: it fires bullets at the player. -->
+  <PropertyGroup>
+    <AssemblyName>ArmorGapHarness</AssemblyName>
+  </PropertyGroup>
+
+  <Import Project="../References.props" />
+
+  <ItemGroup>
+    <ProjectReference Include="../ArmorGapFix.csproj" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(InteropDir)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="BepInEx.Core" HintPath="$(BepInExCoreDir)/BepInEx.Core.dll" Private="false" />
+    <Reference Include="BepInEx.Unity.IL2CPP" HintPath="$(BepInExCoreDir)/BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExCoreDir)/0Harmony.dll" Private="false" />
+    <Reference Include="Il2CppInterop.Runtime" HintPath="$(BepInExCoreDir)/Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="Il2Cppmscorlib" HintPath="$(InteropDir)/Il2Cppmscorlib.dll" Private="false" />
+    <Reference Include="Comfort" HintPath="$(InteropDir)/Comfort.dll" Private="false" />
+    <Reference Include="Comfort.Unity" HintPath="$(InteropDir)/Comfort.Unity.dll" Private="false" />
+    <Reference Include="ItemComponent.Types" HintPath="$(InteropDir)/ItemComponent.Types.dll" Private="false" />
+    <Reference Include="ItemTemplate.Types" HintPath="$(InteropDir)/ItemTemplate.Types.dll" Private="false" />
+    <Reference Include="PlayerEnums" HintPath="$(InteropDir)/PlayerEnums.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(InteropDir)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(InteropDir)/UnityEngine.PhysicsModule.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

@@ -34,7 +34,14 @@ The selection logic is in `plugin/Core/HitSelector.cs`; the patches are in `plug
 
 ## Compatibility
 
-SPT **4.1.x**, tested **only on 4.1.6**. It does not work on 4.0 and is not for official EFT.
+Pick the release that matches your SPT; the two DLLs are not interchangeable.
+
+| SPT | ArmorGapFix | Tested on |
+|---|---|---|
+| 5.0.x (IL2CPP, BepInEx 6) | 2.0.0 | 5.0.1 only |
+| 4.1.x (Mono, BepInEx 5) | 1.0.0 | 4.1.6 only |
+
+It does not work on 4.0 and is not for official EFT.
 
 ## Installation
 
@@ -57,9 +64,11 @@ In `BepInEx/config/moe.yuyui.armorgapfix.cfg`; both can be changed during a raid
 
 ## Testing status and limits
 
-**Co-op:** the author reports that the plugin worked in co-op testing with a friend. This was informal play testing: no measurements were recorded, and it does not verify any particular scenario (headless, bots or specific FIKA setups).
+Every measurement is an A/B test (plugin off/on) with M855 fired through the game's `BallisticsCalculator` at the player character's own rig, with class 6 plates. The rays were **deliberately chosen inside the skipped range**, so the numbers show that the gap exists and is covered. They **do not** say how often the bug happens in real raids.
 
-**Measured:** an A/B test (plugin off/on) on SPT 4.1.6, with M855 fired through the game's `BallisticsCalculator` at the player character's own rig, using class 6 plates (Zhuk-6a). The rays were **deliberately chosen inside the skipped range**. With no trajectory deviation after penetration, the targeted plate face was hit:
+### SPT 5.0.1 (ArmorGapFix 2.0.0)
+
+The bug is still in the game: the child shot still starts 2 mm past the impact point. Factory, no bots. Trajectory deviation after penetration disabled, hits on the targeted plate face:
 
 | Case (40 rays each) | Off | On |
 |---|---|---|
@@ -67,13 +76,23 @@ In `BepInEx/config/moe.yuyui.armorgapfix.cfg`; both can be changed during a raid
 | Arm entry | 0/40 | 40/40 |
 | Direct plate hit (control) | 40/40 | 40/40 |
 
-These numbers show that the gap exists and is covered. They **do not** say how often the bug happens in real raids.
+With the game's normal deviation the bullet leaves the aimed line. A plate of the targeted type then registered in 16–17 (exit) and 1 (entry) of 40 rays off, and 40/40 on in both.
 
-The measurement does not cover: bot targets, firing with the trigger, ricochet, fragments and map geometry, per-frame cost or multiplayer.
+Cost, from a microbenchmark of one segment query (100,000 repetitions, about 11 µs each): no measurable time difference between off and on; with the fix on, each query leaves about 570–600 bytes on the IL2CPP garbage collected heap (interop boxes the return value of each call into the game), against none with it off. The effect on frame times was not measured.
+
+The author also tried 2.0.0 in game and reports that it worked; this was informal and nothing was recorded.
+
+### SPT 4.1.6 (ArmorGapFix 1.0.0)
+
+Same A/B with Zhuk-6a plates, deviation disabled: targeted face 0/40 off and 40/40 on for arm exit and arm entry, 40/40 both ways for the control. A wider matrix on clones (classes 3, 5 and 6; HP, M855 and M995) was run on that version (see [the Forge page](https://sp-mod.com/mod/3766/armor-gap-fix)). The author also reports that it worked in informal co-op play with a friend; nothing was recorded.
+
+### Not covered
+
+Bot targets, firing with the trigger, ricochet, fragments and map geometry, frame times, multiplayer. On 5.0 also: other armor classes and ammunition, and FIKA.
 
 ## FIKA
 
-> The details below come from **static analysis only** of Fika.Core 2.4.6. Apart from the informal co-op report above, they have not been verified in game.
+> The details below are about **SPT 4.1** and come from **static analysis only** of Fika.Core 2.4.6. Apart from the informal co-op report above, they have not been verified in game. **Nothing about FIKA was checked for SPT 5.0.**
 
 - No patch conflicts were found.
 - The plugin must be on the machine that **computes the shot**: the shooter's (player → player and player → bot) and the host's/headless client's (bot → player and bot → bot). Install it on **all of them**, headless included.
@@ -84,7 +103,12 @@ The measurement does not cover: bot targets, firing with the trigger, ricochet, 
 
 ## Building and testing
 
-Requires the .NET SDK (8 or newer) and an SPT 4.1.x install, used only to read the reference DLLs.
+The same tree builds for both games. `SptDir` (or `TARKOV_SPT_DIR`) is an SPT install, used only to read the reference DLLs, and its kind picks the build:
+
+| `SptDir` | Needs | Output |
+|---|---|---|
+| SPT 5.0, started at least once so that `BepInEx/interop` exists | .NET SDK 10 or newer | `plugin/bin/Release/net10.0/ArmorGapFix.dll` |
+| SPT 4.1.x | .NET SDK 8 or newer | `plugin/bin/Release/netstandard2.1/ArmorGapFix.dll` |
 
 ```sh
 export TARKOV_SPT_DIR="/path/to/SPT"   # game folder, the one containing BepInEx/
@@ -92,15 +116,15 @@ dotnet build plugin/ArmorGapFix.csproj -c Release
 dotnet run --project plugin/tests -c Release
 ```
 
-`-p:SptDir=...` can be passed to `dotnet build` instead of `TARKOV_SPT_DIR`. The DLL is written to `plugin/bin/Release/netstandard2.1/ArmorGapFix.dll`.
+`-p:SptDir=...` can be passed to `dotnet build` instead of `TARKOV_SPT_DIR`. The tests need no SPT install.
 
 The tests simulate collision boxes outside the game and run each case twice: the original logic **must fail** on some, and `HitSelector` must fail on **0**.
 
 ## Development only
 
-- `plugin/harness/`: **never distribute it or install it to play.** It fires bullets at your own player, blocks death and overwrites your health and armor durability. Use it only on a throwaway copy of SPT. Build: `dotnet build plugin/harness/Harness.csproj -c Release`.
-  It can also spawn passive clones of the player to shoot with your own weapons, in a raid: `F6` spawn, `F7` despawn, `F8` reset, `F9` player immortal, `F10` clones immortal (both on by default), `F11` fix on/off, `F5` overlay. The health and gear durability of the last clone hit are copied onto your character, so the `Tab` screen shows that clone; despawn before leaving the raid.
-- `tools/ingame/`: scripts that drive the harness through SPT AI Bridge ([SPTSlopBridge](https://github.com/CJ-SPT/SPTSlopBridge)) on Linux/Proton. `launch.sh` starts the bridge, server and client of the test install. Variables: `SPT_TEST_DIR` (test install); `launch.sh` and `bridge.sh` also need `WINEPREFIX` and `PROTONPATH`. `spt-ai-bridge-local.patch` holds local adjustments applied to the SPTSlopBridge code for that environment.
+- `plugin/harness50/` (SPT 5.0) and `plugin/harness/` (SPT 4.1): **never distribute them or install them to play.** They fire bullets at your own player, block damage and overwrite armor durability. Use them only on a throwaway copy of SPT. Build: `dotnet build plugin/harness50/Harness50.csproj -c Release` or `dotnet build plugin/harness/Harness.csproj -c Release`.
+  The 4.1 one can also spawn passive clones of the player to shoot with your own weapons, in a raid: `F6` spawn, `F7` despawn, `F8` reset, `F9` player immortal, `F10` clones immortal (both on by default), `F11` fix on/off, `F5` overlay. The health and gear durability of the last clone hit are copied onto your character, so the `Tab` screen shows that clone; despawn before leaving the raid.
+- `tools/ingame/`: scripts that drive the harness through SPT AI Bridge ([SPTSlopBridge](https://github.com/CJ-SPT/SPTSlopBridge)) on Linux/Proton. `launch.sh` (4.1) and `launch50.sh` (5.0) start the server, the bridge and the client of the test install. Variables: `SPT_TEST_DIR` (test install); the launch scripts and `bridge.sh` also need `WINEPREFIX` and `PROTONPATH`. `launch50.sh` expects an IL2CPP build of the bridge in the test install, which the upstream repository linked above does not provide. `spt-ai-bridge-local.patch` holds local adjustments applied to the 4.1 bridge code for that environment.
 
 ## AI disclosure
 

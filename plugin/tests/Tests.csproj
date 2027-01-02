@@ -8,11 +8,8 @@
     <RollForward>Major</RollForward>
   </PropertyGroup>
 
-  <Import Project="../References.props" />
-
   <ItemGroup>
     <Compile Include="../Core/HitSelector.cs" />
-    <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)/UnityEngine.CoreModule.dll" />
   </ItemGroup>
 
 </Project>

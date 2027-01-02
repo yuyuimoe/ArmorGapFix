@@ -34,7 +34,14 @@ A lógica de seleção está em `plugin/Core/HitSelector.cs`; os patches, em `pl
 
 ## Compatibilidade
 
-SPT **4.1.x**, testado **somente na 4.1.6**. Não funciona na 4.0 e não é para o EFT oficial.
+Use a release que corresponde ao seu SPT; as duas DLLs não são intercambiáveis.
+
+| SPT | ArmorGapFix | Testado em |
+|---|---|---|
+| 5.0.x (IL2CPP, BepInEx 6) | 2.0.0 | somente 5.0.1 |
+| 4.1.x (Mono, BepInEx 5) | 1.0.0 | somente 4.1.6 |
+
+Não funciona na 4.0 e não é para o EFT oficial.
 
 ## Instalação
 
@@ -57,9 +64,11 @@ Em `BepInEx/config/moe.yuyui.armorgapfix.cfg`; ambas podem ser alteradas durante
 
 ## Situação dos testes e limites
 
-**Cooperativo:** o autor relata que o plugin funcionou em testes cooperativos com um amigo. Foi um teste informal de jogo: nenhuma medição foi registrada, e ele não verifica nenhum cenário específico (headless, bots ou configurações específicas do FIKA).
+Todas as medições são testes A/B (plugin desligado/ligado) com M855 disparada pelo `BallisticsCalculator` do jogo contra o rig do próprio personagem, com placas classe 6. Os raios foram **escolhidos de propósito dentro da faixa do salto**: os números mostram que a faixa existe e é coberta, e **não** indicam a frequência do bug em partidas reais.
 
-**Medido:** teste A/B (plugin desligado/ligado) no SPT 4.1.6, com M855 disparada pelo `BallisticsCalculator` do jogo contra o rig do próprio personagem, usando placas classe 6 (Zhuk-6a). Os raios foram **escolhidos de propósito dentro da faixa do salto**. Sem desvio de trajetória após penetração, a face mirada da placa foi atingida:
+### SPT 5.0.1 (ArmorGapFix 2.0.0)
+
+O bug continua no jogo: o disparo filho ainda começa 2 mm depois do ponto de impacto. Factory, sem bots. Com o desvio de trajetória após penetração desligado, acertos na face mirada da placa:
 
 | Caso (40 raios cada) | Desligado | Ligado |
 |---|---|---|
@@ -67,13 +76,23 @@ Em `BepInEx/config/moe.yuyui.armorgapfix.cfg`; ambas podem ser alteradas durante
 | Entrada no braço | 0/40 | 40/40 |
 | Placa direta (controle) | 40/40 | 40/40 |
 
-Esses números mostram que a faixa existe e é coberta. **Não** indicam a frequência do bug em partidas reais.
+Com o desvio normal do jogo a bala sai da linha mirada. Nesse caso, uma placa do tipo mirado registrou o tiro em 16–17 (saída) e 1 (entrada) de 40 raios com o plugin desligado, e em 40/40 ligado, nos dois casos.
 
-A medição não cobre: alvo bot, disparo pelo gatilho, ricochete, fragmentos e geometria do mapa, custo por frame nem multiplayer.
+Custo, em um microbenchmark de uma consulta de segmento (100.000 repetições, cerca de 11 µs cada): nenhuma diferença mensurável de tempo entre desligado e ligado; com a correção ligada, cada consulta deixa cerca de 570–600 bytes no heap com coleta de lixo do IL2CPP (o interop empacota o retorno de cada chamada ao jogo), contra nenhum com ela desligada. O efeito no tempo de frame não foi medido.
+
+O autor também experimentou a 2.0.0 no jogo e relata que funcionou; foi um teste informal e nada foi registrado.
+
+### SPT 4.1.6 (ArmorGapFix 1.0.0)
+
+Mesmo A/B com placas Zhuk-6a, sem desvio: face mirada 0/40 desligado e 40/40 ligado na saída e na entrada do braço, 40/40 nos dois no controle. Uma matriz maior em clones (classes 3, 5 e 6; HP, M855 e M995) foi rodada nessa versão (veja [a página no Forge](https://sp-mod.com/mod/3766/armor-gap-fix)). O autor também relata que funcionou em jogo cooperativo informal com um amigo; nada foi registrado.
+
+### Não coberto
+
+Alvo bot, disparo pelo gatilho, ricochete, fragmentos e geometria do mapa, tempo de frame, multiplayer. Na 5.0, também: outras classes de armadura e munições, e FIKA.
 
 ## FIKA
 
-> Os detalhes abaixo vêm **só de análise estática** do Fika.Core 2.4.6. Fora o relato informal de cooperativo acima, não foram verificados no jogo.
+> Os detalhes abaixo são sobre o **SPT 4.1** e vêm **só de análise estática** do Fika.Core 2.4.6. Fora o relato informal de cooperativo acima, não foram verificados no jogo. **Nada sobre FIKA foi verificado no SPT 5.0.**
 
 - Não foram encontrados conflitos de patch.
 - O plugin precisa estar na máquina que **calcula o disparo**: a do atirador (jogador → jogador e jogador → bot) e a do host/headless (bot → jogador e bot → bot). Instale em **todas**, inclusive no headless.
@@ -84,7 +103,12 @@ A medição não cobre: alvo bot, disparo pelo gatilho, ricochete, fragmentos e 
 
 ## Compilar e testar
 
-Requer o .NET SDK (8 ou mais novo) e uma instalação do SPT 4.1.x, usada apenas para leitura das DLLs de referência.
+A mesma árvore compila para os dois jogos. `SptDir` (ou `TARKOV_SPT_DIR`) é uma instalação do SPT, usada apenas para leitura das DLLs de referência, e o tipo dela escolhe a compilação:
+
+| `SptDir` | Requer | Saída |
+|---|---|---|
+| SPT 5.0, aberto ao menos uma vez para existir `BepInEx/interop` | .NET SDK 10 ou mais novo | `plugin/bin/Release/net10.0/ArmorGapFix.dll` |
+| SPT 4.1.x | .NET SDK 8 ou mais novo | `plugin/bin/Release/netstandard2.1/ArmorGapFix.dll` |
 
 ```sh
 export TARKOV_SPT_DIR="/caminho/para/o/SPT"   # pasta do jogo, a que contém BepInEx/
@@ -92,15 +116,15 @@ dotnet build plugin/ArmorGapFix.csproj -c Release
 dotnet run --project plugin/tests -c Release
 ```
 
-`-p:SptDir=...` pode ser passado ao `dotnet build` no lugar de `TARKOV_SPT_DIR`. A DLL é gerada em `plugin/bin/Release/netstandard2.1/ArmorGapFix.dll`.
+`-p:SptDir=...` pode ser passado ao `dotnet build` no lugar de `TARKOV_SPT_DIR`. Os testes não precisam de uma instalação do SPT.
 
 Os testes simulam caixas de colisão fora do jogo e rodam cada caso duas vezes: a lógica original **deve falhar** em alguns, e o `HitSelector` deve falhar em **0**.
 
 ## Somente para desenvolvimento
 
-- `plugin/harness/`: **nunca distribua nem instale para jogar.** Dispara balas no próprio jogador, impede a morte e sobrescreve sua vida e a durabilidade das armaduras. Use só em uma cópia descartável do SPT. Compilação: `dotnet build plugin/harness/Harness.csproj -c Release`.
-  Também cria clones passivos do jogador, em raid, para você atirar neles com suas próprias armas: `F6` cria, `F7` remove, `F8` restaura, `F9` jogador imortal, `F10` clones imortais (os dois ligados por padrão), `F11` correção ligada/desligada, `F5` overlay. A vida e a durabilidade do último clone atingido são copiadas para o seu personagem, então a tela do `Tab` mostra aquele clone; remova os clones antes de sair da raid.
-- `tools/ingame/`: scripts para acionar o harness pelo SPT AI Bridge ([SPTSlopBridge](https://github.com/CJ-SPT/SPTSlopBridge)) em Linux/Proton. `launch.sh` sobe o bridge, o servidor e o cliente da instalação de teste. Variáveis: `SPT_TEST_DIR` (instalação de teste); `launch.sh` e `bridge.sh` também exigem `WINEPREFIX` e `PROTONPATH`. O `spt-ai-bridge-local.patch` são ajustes locais aplicados ao código do SPTSlopBridge para esse ambiente.
+- `plugin/harness50/` (SPT 5.0) e `plugin/harness/` (SPT 4.1): **nunca distribua nem instale para jogar.** Disparam balas no próprio jogador, bloqueiam o dano e sobrescrevem a durabilidade das armaduras. Use só em uma cópia descartável do SPT. Compilação: `dotnet build plugin/harness50/Harness50.csproj -c Release` ou `dotnet build plugin/harness/Harness.csproj -c Release`.
+  O da 4.1 também cria clones passivos do jogador, em raid, para você atirar neles com suas próprias armas: `F6` cria, `F7` remove, `F8` restaura, `F9` jogador imortal, `F10` clones imortais (os dois ligados por padrão), `F11` correção ligada/desligada, `F5` overlay. A vida e a durabilidade do último clone atingido são copiadas para o seu personagem, então a tela do `Tab` mostra aquele clone; remova os clones antes de sair da raid.
+- `tools/ingame/`: scripts para acionar o harness pelo SPT AI Bridge ([SPTSlopBridge](https://github.com/CJ-SPT/SPTSlopBridge)) em Linux/Proton. `launch.sh` (4.1) e `launch50.sh` (5.0) sobem o servidor, o bridge e o cliente da instalação de teste. Variáveis: `SPT_TEST_DIR` (instalação de teste); os scripts de launch e o `bridge.sh` também exigem `WINEPREFIX` e `PROTONPATH`. O `launch50.sh` espera uma compilação IL2CPP do bridge na instalação de teste, que o repositório acima não fornece. O `spt-ai-bridge-local.patch` são ajustes locais aplicados ao código do bridge 4.1 para esse ambiente.
 
 ## Divulgação sobre IA
 
