@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    Copy to Directory.Build.props.user and adjust. Only SPT 4.1 needs an install (read only); 5.0 builds against
+    NuGet reference packages. Both paths can also be given as environment variables or with -p:.
+      GameDir  the folder with EscapeFromTarkov_Data
+      SptDir   the folder with BepInEx/ (defaults to GameDir)
+  -->
+  <PropertyGroup Condition="'$(SptTarget)' == '4.1'">
+    <GameDir>/path/to/spt41/game</GameDir>
+    <SptDir>/path/to/spt41</SptDir>
+  </PropertyGroup>
+</Project>

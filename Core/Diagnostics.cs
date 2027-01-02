@@ -10,11 +10,6 @@ using EFT.Ballistics;
 using UnityEngine;
 using UVector3 = UnityEngine.Vector3;
 using Vector3 = System.Numerics.Vector3;
-#if IL2CPP
-using RayFilter = Il2CppSystem.Func<UnityEngine.RaycastHit, bool>;
-#else
-using RayFilter = System.Func<UnityEngine.RaycastHit, bool>;
-#endif
 
 namespace ArmorGapFix
 {

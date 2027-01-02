@@ -1,0 +1,15 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
+<Project>
+  <!-- Machine-specific paths. Searched upwards, never committed: see Directory.Build.props.user.example. -->
+  <PropertyGroup>
+    <LocalPropsPath>$([MSBuild]::GetPathOfFileAbove('Directory.Build.props.user', '$(MSBuildThisFileDirectory)'))</LocalPropsPath>
+  </PropertyGroup>
+  <Import Project="$(LocalPropsPath)" Condition="'$(LocalPropsPath)' != ''" />
+
+  <PropertyGroup>
+    <!-- One version for both SPT builds. -->
+    <ModVersion>1.0.0</ModVersion>
+    <ModPluginName>yuyuimoe-ArmorGapFix</ModPluginName>
+  </PropertyGroup>
+</Project>

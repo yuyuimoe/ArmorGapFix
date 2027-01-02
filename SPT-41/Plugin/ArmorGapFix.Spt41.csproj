@@ -1,0 +1,6 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../References.props" />
+  <Import Project="../../Core/Core.props" />
+</Project>

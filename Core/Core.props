@@ -1,0 +1,36 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
+<Project>
+  <!-- What both plugin projects share: the core sources and the plugin's identity. -->
+  <PropertyGroup>
+    <AssemblyName>ArmorGapFix</AssemblyName>
+    <RootNamespace>ArmorGapFix</RootNamespace>
+    <LangVersion>12.0</LangVersion>
+    <Version>$(ModVersion)</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+    <!-- No PDB and mapped source paths, so no local directory ends up in the DLL. -->
+    <DebugType>none</DebugType>
+    <PathMap>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))=/_/</PathMap>
+    <!-- The game and BepInEx provide every dependency. -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)**/*.cs" LinkBase="Core" />
+  </ItemGroup>
+
+  <!-- BepInPlugin needs the version as a constant. -->
+  <Target Name="GenerateVersionConstant" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <VersionSource>$(IntermediateOutputPath)Version.g.cs</VersionSource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(VersionSource)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace ArmorGapFix { partial class Plugin { public const string Version = &quot;$(ModVersion)&quot;%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(VersionSource)" />
+      <FileWrites Include="$(VersionSource)" />
+    </ItemGroup>
+  </Target>
+</Project>

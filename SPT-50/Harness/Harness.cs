@@ -27,7 +27,7 @@ using UnityEngine;
 
 namespace ArmorGapHarness
 {
-    [BepInPlugin("moe.yuyui.armorgapharness", "ArmorGapHarness", "2.0.0")]
+    [BepInPlugin("moe.yuyui.armorgapharness", "ArmorGapHarness", "1.0.0")]
     [BepInDependency(ArmorGapFix.Plugin.Guid)]
     public sealed class HarnessPlugin : BasePlugin
     {

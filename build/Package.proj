@@ -1,0 +1,42 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
+<Project DefaultTargets="Package">
+  <!--
+    Builds both plugins in Release and writes one zip per SPT version, to be extracted into the SPT folder:
+      dotnet msbuild build/Package.proj
+    The harnesses are never built or packaged here.
+  -->
+  <PropertyGroup>
+    <RepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</RepoRoot>
+    <PackageRoot>$(RepoRoot)artifacts/package/</PackageRoot>
+  </PropertyGroup>
+  <Import Project="$(RepoRoot)Directory.Build.props" />
+
+  <ItemGroup>
+    <SptModule Include="SPT-41" Suffix="spt4.1" Framework="netstandard2.1" />
+    <SptModule Include="SPT-50" Suffix="spt5.0" Framework="net10.0" />
+    <LicenseFile Include="$(RepoRoot)COPYING;$(RepoRoot)COPYING.LESSER;$(RepoRoot)NOTICE" />
+  </ItemGroup>
+
+  <Target Name="Package" Outputs="%(SptModule.Identity)">
+    <PropertyGroup>
+      <Module>%(SptModule.Identity)</Module>
+      <StageDir>$(PackageRoot)stage/%(SptModule.Identity)/</StageDir>
+      <ZipFile>$(PackageRoot)$(ModPluginName)-$(ModVersion)-%(SptModule.Suffix).zip</ZipFile>
+      <Dll>$(RepoRoot)%(SptModule.Identity)/Plugin/bin/Release/%(SptModule.Framework)/ArmorGapFix.dll</Dll>
+    </PropertyGroup>
+    <ItemGroup>
+      <ModuleProject Remove="@(ModuleProject)" />
+      <ModuleProject Include="$(RepoRoot)$(Module)/Plugin/*.csproj" />
+    </ItemGroup>
+    <MSBuild Projects="@(ModuleProject)" Targets="Restore" Properties="Configuration=Release;_Restoring=true" />
+    <MSBuild Projects="@(ModuleProject)" Targets="Rebuild" Properties="Configuration=Release" />
+
+    <RemoveDir Directories="$(StageDir)" />
+    <Copy SourceFiles="$(Dll)" DestinationFolder="$(StageDir)BepInEx/plugins/" />
+    <Copy SourceFiles="@(LicenseFile)" DestinationFolder="$(StageDir)BepInEx/plugins/ArmorGapFix-licenses/" />
+    <Delete Files="$(ZipFile)" />
+    <ZipDirectory SourceDirectory="$(StageDir)" DestinationFile="$(ZipFile)" />
+    <Message Importance="high" Text="Created $(ZipFile)" />
+  </Target>
+</Project>

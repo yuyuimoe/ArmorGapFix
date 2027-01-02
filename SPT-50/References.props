@@ -1,0 +1,15 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
+<Project>
+  <!-- SPT 5.0: IL2CPP game, BepInEx 6. Reference packages from the SP-Tushonka feed (nuget.config): no install needed. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.106" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="EscapeFromTushonka.GameLibs" Version="1.3.5.1-48982.8" PrivateAssets="all" />
+    <!-- For ModulePatch: SPT 5.0 disables mods that patch with Harmony directly. -->
+    <PackageReference Include="SPTushonka.Modules" Version="5.0.1" IncludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

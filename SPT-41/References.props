@@ -1,0 +1,26 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-only -->
+<!-- Copyright (C) 2026 Yui (yuyuimoe) -->
+<Project>
+  <!-- SPT 4.1: Mono game, BepInEx 5. The references come from an install (see Directory.Build.props.user.example). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <SptDir Condition="'$(SptDir)' == ''">$(GameDir)</SptDir>
+    <ManagedDir>$(GameDir)/EscapeFromTarkov_Data/Managed</ManagedDir>
+    <BepInExCoreDir>$(SptDir)/BepInEx/core</BepInExCoreDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" HintPath="$(ManagedDir)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(ManagedDir)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(ManagedDir)/UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="BepInEx" HintPath="$(BepInExCoreDir)/BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExCoreDir)/0Harmony.dll" Private="false" />
+    <Reference Include="spt-reflection" HintPath="$(SptDir)/BepInEx/plugins/spt/spt-reflection.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CheckGameDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(ManagedDir)/Assembly-CSharp.dll') Or !Exists('$(BepInExCoreDir)/BepInEx.dll')"
+           Text="Set GameDir (with EscapeFromTarkov_Data) and SptDir (with BepInEx) to an SPT 4.1 install: see Directory.Build.props.user.example. GameDir='$(GameDir)' SptDir='$(SptDir)'" />
+  </Target>
+</Project>

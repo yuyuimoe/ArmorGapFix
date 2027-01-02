@@ -3,6 +3,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Reflection;
 using ArmorGapFix.Core;
 using BepInEx;
 using BepInEx.Configuration;
@@ -12,32 +13,20 @@ using HarmonyLib;
 using UnityEngine;
 using UVector3 = UnityEngine.Vector3;
 using Vector3 = System.Numerics.Vector3;
-#if IL2CPP
-using BepInEx.Unity.IL2CPP;
-using RayFilter = Il2CppSystem.Func<UnityEngine.RaycastHit, bool>;
-using HitBuffer = Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<UnityEngine.RaycastHit>;
-#else
-using RayFilter = System.Func<UnityEngine.RaycastHit, bool>;
-using HitBuffer = UnityEngine.RaycastHit[];
-#endif
 
 namespace ArmorGapFix
 {
+    /// <summary>The BepInEx entry point is the other half, in SPT-xx/Plugin/Plugin.cs.</summary>
     [BepInPlugin(Guid, Name, Version)]
-#if IL2CPP
-    public sealed class Plugin : BasePlugin
-#else
-    public sealed class Plugin : BaseUnityPlugin
-#endif
+    public sealed partial class Plugin
     {
         public const string Guid = "moe.yuyui.armorgapfix";
         public const string Name = "yuyuimoe-ArmorGapFix";
-        public const string Version = "2.0.0";
 
         public static ConfigEntry<bool> EnabledEntry { get; private set; }
         public static ConfigEntry<bool> DiagnosticsEntry { get; private set; }
 
-        /// <summary>True once both Harmony patches are in place.</summary>
+        /// <summary>True once both patches are in place.</summary>
         public static bool Patched { get; private set; }
 
         internal static ManualLogSource LogSource { get; private set; }
@@ -46,54 +35,42 @@ namespace ArmorGapFix
         internal static bool Active;
         internal static bool Verbose;
 
-        private Harmony _harmony;
+        private readonly BulletLinecastPatch _linecast = new BulletLinecastPatch();
+        private readonly BulletHitTimePatch _hitTime = new BulletHitTimePatch();
 
-#if IL2CPP
-        public override void Load()
+        private void Start(ConfigFile config, ManualLogSource log, string buildDetails)
         {
-            LogSource = Log;
-#else
-        private void Awake()
-        {
-            LogSource = Logger;
-#endif
-            EnabledEntry = Config.Bind("General", "Enabled", true,
+            LogSource = log;
+            EnabledEntry = config.Bind("General", "Enabled", true,
                 "Apply the armor gap fix. Takes effect on the next bullet segment, so it can be toggled in raid.");
-            DiagnosticsEntry = Config.Bind("General", "Diagnostics", false,
+            DiagnosticsEntry = config.Bind("General", "Diagnostics", false,
                 "Log every bullet hit to BepInEx/ArmorGapFix.log and compare it with the unpatched game. Costs performance.");
             EnabledEntry.SettingChanged += (_, __) => ApplySettings();
             DiagnosticsEntry.SettingChanged += (_, __) => ApplySettings();
 
-            string build = $"game {FileVersionInfo.GetVersionInfo(BepInEx.Paths.ExecutablePath).FileVersion}, Unity {Application.unityVersion}";
-#if !IL2CPP
-            // The IL2CPP Assembly-CSharp is generated on the user's machine, so its id says nothing there.
-            build += $", Assembly-CSharp {typeof(Shot).Module.ModuleVersionId}";
-#endif
-            LogSource.LogInfo($"{Name} {Version} starting: {build}");
+            string game = FileVersionInfo.GetVersionInfo(BepInEx.Paths.ExecutablePath).FileVersion;
+            LogSource.LogInfo($"{Name} {Version} starting: game {game}, Unity {Application.unityVersion}{buildDetails}");
 
-            _harmony = new Harmony(Guid);
             try
             {
-                Patch(typeof(BulletLinecastPatch));
-                Patch(typeof(BulletHitTimePatch));
+                _linecast.Enable();
+                _hitTime.Enable();
                 Patched = true;
             }
             catch (Exception e)
             {
                 // One patch without the other is not a working fix.
-                _harmony.UnpatchSelf();
+                Unpatch();
                 LogSource.LogError($"Patching failed, the game runs unmodified: {e}");
             }
 
             ApplySettings();
         }
 
-        private void Patch(Type type)
+        private void Unpatch()
         {
-            foreach (var method in _harmony.CreateClassProcessor(type).Patch())
-            {
-                LogSource.LogInfo($"{type.Name} applied ({method.Name})");
-            }
+            if (_linecast.IsActive) _linecast.Disable();
+            if (_hitTime.IsActive) _hitTime.Disable();
         }
 
         private static void ApplySettings()
@@ -110,24 +87,14 @@ namespace ArmorGapFix
                 Diagnostics.Close();
             }
         }
-
-#if IL2CPP
-        public override bool Unload()
-        {
-            Diagnostics.Close();
-            _harmony.UnpatchSelf();
-            return true;
-        }
-#else
-        private void OnDestroy() => Diagnostics.Close();
-#endif
     }
 
     /// <summary>Shot.HandleCollision turns the hit point into the time handed to child shots.</summary>
-    [HarmonyPatch(typeof(Shot), nameof(Shot.HandleCollision))]
-    internal static class BulletHitTimePatch
+    internal sealed class BulletHitTimePatch : ModulePatch
     {
-        [HarmonyPostfix]
+        protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(Shot), nameof(Shot.HandleCollision));
+
+        [PatchPostfix]
         private static void Postfix(Shot __instance, float deltaTime)
         {
             if (!Plugin.Active)
@@ -148,11 +115,12 @@ namespace ArmorGapFix
     }
 
     /// <summary>The five argument Shot.CheckCollision is the single segment query of every bullet, fragment and ricochet.</summary>
-    [HarmonyPatch(typeof(Shot), nameof(Shot.CheckCollision), typeof(UVector3), typeof(UVector3), typeof(LayerMask),
-        typeof(LayerMask), typeof(RayFilter))]
-    internal static class BulletLinecastPatch
+    internal sealed class BulletLinecastPatch : ModulePatch
     {
-        [HarmonyPrefix]
+        protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(Shot), nameof(Shot.CheckCollision),
+            new[] { typeof(UVector3), typeof(UVector3), typeof(LayerMask), typeof(LayerMask), typeof(RayFilter) });
+
+        [PatchPrefix]
         private static bool Prefix(Shot __instance, UVector3 prevPosition, UVector3 nextPosition,
             LayerMask forwardLayerMask, LayerMask backwardLayerMask, RayFilter isHitIgnoredTest,
             ref bool __result)
